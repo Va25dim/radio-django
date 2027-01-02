@@ -1,0 +1,115 @@
+{% extends 'club/base.html' %}
+{% block title %}Карта районов RDA Псковской области{% endblock %}
+{% block content %}
+<div class="card" style="margin-top:22px;">
+    <h1 style="font-size:22px;margin:0 0 10px;">Интерактивная карта радиолюбителей и районов RDA (PS)</h1>
+    <p style="color:#475569;">Нажмите на метку района на карте, чтобы увидеть номер по диплому RDA и активные позывные, или кликните в любую точку для расчёта QTH-локатора.</p>
+
+    {% if active_spots %}
+    <div style="margin-bottom:12px;padding:10px 14px;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;">
+        <b style="color:#15803d;">📡 Сейчас в эфире:</b>
+        {% for sp in active_spots %}
+        <button type="button" onclick="focusSpot({{ forloop.counter0 }})" style="background:#16a34a;color:#fff;border:none;border-radius:6px;padding:5px 10px;font-weight:600;cursor:pointer;">
+            {{ sp.callsign }} ({% if sp.rda %}{{ sp.rda.rda_code }}{% else %}{{ sp.qth }}{% endif %} • {{ sp.frequency }}) ↗
+        </button>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div id="fullMap" style="height:480px;border-radius:10px;border:1px solid #cbd5e1;margin-bottom:12px;z-index:1;"></div>
+
+    <div id="mapQthBar" style="margin-bottom:20px;padding:10px 14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;font-size:14px;color:#1e3a8a;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+        <span>📍 Клик по карте → <b>6-значный QTH-локатор</b>:</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <span id="mapQthVal" style="font-weight:700;font-family:monospace;font-size:16px;color:#1d4ed8;">KO47et (57.8190, 28.3320)</span>
+            <button type="button" onclick="navigator.clipboard.writeText(document.getElementById('mapQthVal').innerText.split(' ')[0]);this.innerText='✔ Скопировано';setTimeout(()=>this.innerText='Копировать',1500);" class="vote-btn" style="padding:3px 10px;font-size:12px;">Копировать</button>
+        </div>
+    </div>
+
+    <table style="width:100%;border-collapse:collapse;font-size:14px;">
+        <thead><tr style="background:#1e3a8a;color:#fff;text-align:left;"><th style="padding:8px;">RDA</th><th style="padding:8px;">Район / Город</th><th style="padding:8px;">Позывные</th></tr></thead>
+        <tbody>{% for s in stations %}<tr style="border-bottom:1px solid #e2e8f0;"><td style="padding:8px;font-weight:bold;">{{ s.rda_code }}</td><td style="padding:8px;">{{ s.district_name }}</td><td style="padding:8px;">{{ s.callsigns }}</td></tr>{% endfor %}</tbody>
+    </table>
+</div>
+
+<script>
+var fmap = L.map('fullMap').setView([57.3, 29.0], 7);
+L.tileLayer('https://tile2.maps.2gis.com/tiles?x={x}&y={y}&z={z}&v=1', { attribution: '© 2ГИС' }).addTo(fmap);
+
+var stations = {{ stations_json|safe }};
+stations.forEach(function(s) {
+    L.circleMarker([s.lat, s.lon], {radius: 8, fillColor: "#ef4444", color: "#ffffff", weight: 2, opacity: 1, fillOpacity: 0.9})
+     .addTo(fmap)
+     .bindPopup('<b>' + s.rda_code + ' — ' + s.district_name + '</b><br>Позывные: ' + s.callsigns);
+});
+
+function calcQth(lat, lon) {
+    lon = ((lon + 180) % 360 + 360) % 360;
+    lat = Math.max(-90, Math.min(90, lat)) + 90;
+    var A = 'ABCDEFGHIJKLMNOPQR', a = 'abcdefghijklmnopqrstuvwx';
+    return A[Math.floor(lon/20)] + A[Math.floor(lat/10)] + Math.floor((lon%20)/2) + Math.floor(lat%10) + a[Math.floor((lon%2)*12)] + a[Math.floor((lat%1)*24)];
+}
+
+function qthToLatLon(qth) {
+    if (!qth || qth.trim().length < 4) return null;
+    var q = qth.trim().toUpperCase();
+    var lon = (q.charCodeAt(0) - 65) * 20 - 180 + parseInt(q[2], 10) * 2;
+    var lat = (q.charCodeAt(1) - 65) * 10 - 90 + parseInt(q[3], 10) * 1;
+    if (q.length >= 6) {
+        lon += (q.charCodeAt(4) - 65 + 0.5) / 12;
+        lat += (q.charCodeAt(5) - 65 + 0.5) / 24;
+    } else { lon += 1.0; lat += 0.5; }
+    return (isNaN(lat) || isNaN(lon)) ? null : [lat, lon];
+}
+
+var qthPopup = L.popup();
+fmap.on('click', function(e) {
+    var q = calcQth(e.latlng.lat, e.latlng.lng);
+    document.getElementById('mapQthVal').innerText = q + ' (' + e.latlng.lat.toFixed(4) + ', ' + e.latlng.lng.toFixed(4) + ')';
+    setTimeout(function() {
+        qthPopup.setLatLng(e.latlng)
+                .setContent('<div style="font-size:14px;">📍 QTH-локатор: <b style="color:#1d4ed8;font-size:16px;">' + q + '</b><br><span style="color:#64748b;font-size:12px;">' + e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5) + '</span></div>')
+                .openOn(fmap);
+    }, 50);
+});
+
+var liveSpots = [
+    {% for sp in active_spots %}
+    {
+        call: "{{ sp.callsign|escapejs }}",
+        code: "{% if sp.rda %}{{ sp.rda.rda_code|escapejs }}{% endif %}",
+        name: "{% if sp.rda %}{{ sp.rda.district_name|escapejs }}{% endif %}",
+        freq: "{{ sp.frequency|escapejs }}",
+        qth: "{{ sp.qth|escapejs }}",
+        lat: {% if sp.lat %}{{ sp.lat|stringformat:"f" }}{% elif sp.rda %}{{ sp.rda.lat|stringformat:"f" }}{% else %}null{% endif %},
+        lon: {% if sp.lon %}{{ sp.lon|stringformat:"f" }}{% elif sp.rda %}{{ sp.rda.lon|stringformat:"f" }}{% else %}null{% endif %},
+        isExact: {% if sp.lat %}true{% else %}false{% endif %},
+        until: "{{ sp.expires_at|date:'H:i' }}"
+    },
+    {% endfor %}
+];
+
+var spotMarkers = [];
+liveSpots.forEach(function(sp) {
+    var pos = (sp.isExact && sp.lat !== null) ? [sp.lat, sp.lon] : (qthToLatLon(sp.qth) || (sp.lat !== null ? [sp.lat, sp.lon] : null));
+    if (!pos) return;
+    var label = [sp.code, sp.qth].filter(Boolean).join(' • ');
+    var marker = L.circleMarker(pos, {
+        radius: 14, color: '#14532d', weight: 3, fillColor: '#22c55e', fillOpacity: 0.9
+    }).addTo(fmap);
+    marker.bringToFront();
+    marker.bindPopup(
+        '<div style="font-size:13px;"><span style="background:#16a34a;color:#fff;padding:2px 6px;border-radius:4px;font-weight:700;">В ЭФИРЕ ДО ' + sp.until + '</span><br><b style="font-size:15px;color:#0f172a;">' + sp.call + '</b>' + (label ? ' (' + label + ')' : '') + '<br>📻 <b>' + sp.freq + '</b>' + (sp.name ? '<br><span style="color:#475569;">' + sp.name + '</span>' : '') + '</div>'
+    );
+    spotMarkers.push({marker: marker, pos: pos});
+});
+
+function focusSpot(idx) {
+    var item = spotMarkers[idx];
+    if (item) {
+        fmap.setView(item.pos, 10);
+        item.marker.openPopup();
+    }
+}
+</script>
+{% endblock %}

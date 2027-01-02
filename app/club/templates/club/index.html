@@ -1,0 +1,192 @@
+{% extends 'club/base.html' %}
+{% block content %}
+<div class="main-layout">
+    <div>
+        {% if active_cat %}<div class="card" style="background:#eff6ff;border-color:#93c5fd;">Фильтр: <b>{{ active_cat.name }}</b> | <a href="/">Сбросить</a></div>{% endif %}
+        {% for post in page_obj %}
+        <article class="card">
+            <h2 style="margin:0 0 8px 0;font-size:18px;">
+                {% if not post.is_published %}<span class="badge-pin" style="background:#fee2e2;color:#991b1b;">Черновик</span>{% endif %}{% if post.is_pinned %}<span class="badge-pin">Закреплено</span>{% endif %}
+                <a href="/post/{{ post.id }}/" style="color:#0f172a;">{{ post.title }}</a>
+            </h2>
+            <div style="font-size:12px;color:#64748b;margin-bottom:10px;">
+                Дата: {{ post.created_at|date:"d.m.Y" }}
+                {% for c in post.categories.all %} • <a href="/?cat={{ c.slug }}">#{{ c.name }}</a>{% endfor %}
+            </div>
+            <div>{{ post.content|striptags|safe|safe|truncatewords:45 }}</div>
+            <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+                <a href="/post/{{ post.id }}/" class="btn-primary">Читать далее →</a>
+                {% if post.attachment %}<a href="{{ post.attachment.url }}" target="_blank" style="font-size:13px;font-weight:600;">📎 Открыть документ</a>{% endif %}
+            </div>
+            <div class="vote-bar">
+                <span style="font-size:13px;color:#64748b;">Оценка:</span>
+                <button class="vote-btn" onclick="sendVote({{ post.id }}, 'like')">👍 Интересно (<span id="likes-{{ post.id }}">{{ post.likes }}</span>)</button>
+                <button class="vote-btn" onclick="sendVote({{ post.id }}, 'dislike')">👎 Не интересно (<span id="dislikes-{{ post.id }}">{{ post.dislikes }}</span>)</button>
+            </div>
+        </article>
+        {% endfor %}
+
+        <div class="card" style="text-align:center;">
+            Страница <b>{{ page_obj.number }}</b> из <b>{{ page_obj.paginator.num_pages }}</b>
+            {% if page_obj.has_previous %} | <a href="?page={{ page_obj.previous_page_number }}{% if active_cat %}&cat={{ active_cat.slug }}{% endif %}">« Назад</a>{% endif %}
+            {% if page_obj.has_next %} | <a href="?page={{ page_obj.next_page_number }}{% if active_cat %}&cat={{ active_cat.slug }}{% endif %}">Вперед »</a>{% endif %}
+        </div>
+
+        <div class="card"><div class="card-title">Основные разделы портала</div><div class="blocks-grid">
+            {% for p in pages|slice:":4" %}<div class="mini-card"><b><a href="/page/{{ p.id }}/">{{ p.title }}</a></b><p style="margin:6px 0 0;font-size:13px;color:#475569;">{{ p.content|striptags|safe|truncatewords:14 }}</p></div>{% endfor %}
+        </div></div>
+
+        <div class="card"><div class="card-title">Полезные ресурсы и партнеры</div><div style="display:flex;flex-wrap:wrap;gap:10px;font-size:14px;">
+            <a href="https://srr.ru/" target="_blank" class="tag-pill">Союз Радиолюбителей России (СРР)</a>
+            <a href="https://qrz.ru/" target="_blank" class="tag-pill">Сервер QRZ.RU</a>
+            <a href="https://hamlog.online/" target="_blank" class="tag-pill">HAMLOG.ONLINE</a>
+        </div></div>
+    </div>
+
+    <aside>
+<div class="card">
+            <div class="card-title">Новости эфира (QRZ.RU)</div>
+            {% if qrz_news %}
+            <ul style="list-style:none;margin:0;padding:0;font-size:13px;line-height:1.4;">
+                {% for item in qrz_news %}
+                <li style="padding:7px 0;border-bottom:1px solid #f1f5f9;">
+                    <a href="{{ item.url }}" target="_blank" rel="noopener" style="color:#1e293b;font-weight:500;">{{ item.title }}</a>
+                    {% if item.published_date %}<div style="font-size:11px;color:#94a3b8;margin-top:2px;">{{ item.published_date }}</div>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}<div style="font-size:13px;color:#64748b;">Лента QRZ.RU временно недоступна.</div>{% endif %}
+        </div>
+
+        <div class="card"><div class="card-title">Карта районов RDA (PS)</div>
+            <div id="miniMap" style="height:230px;border-radius:8px;border:1px solid #cbd5e1;margin-bottom:10px;z-index:1;"></div>
+            <p style="font-size:13px;color:#475569;margin:0 0 10px 0;">Районы Псковской области и активные позывные по открытым данным.</p>
+            <a href="/map/" class="btn-primary" style="width:100%;text-align:center;">Открыть полную карту RDA</a>
+        </div>
+
+        <div class="card" style="padding:14px;border-left:4px solid #16a34a;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;border-bottom:2px solid #e2e8f0;padding-bottom:8px;">
+                <h3 style="font-size:15px;font-weight:700;color:#0f172a;margin:0;">📡 Я в эфире (Споты)</h3>
+                <button type="button" onclick="var f=document.getElementById('spotForm');f.style.display=f.style.display==='none'?'block':'none';" class="btn-primary" style="font-size:12px;padding:4px 10px;background:#16a34a;border:none;cursor:pointer;">+ Спот</button>
+            </div>
+
+            <form id="spotForm" action="/spot/add/" method="post" style="display:none;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px;margin-bottom:12px;font-size:13px;">
+                {% csrf_token %}
+                <input type="hidden" id="spotLat" name="gps_lat">
+                <input type="hidden" id="spotLon" name="gps_lon">
+                <div style="margin-bottom:6px;"><input type="text" name="callsign" placeholder="Позывной (напр. R1XX/P)" required style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;text-transform:uppercase;"></div>
+                <div style="margin-bottom:6px;">
+                    <select name="rda_id" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;">
+                        <option value="">-- Район RDA (необязательно) --</option>
+                        {% for r in rda_list %}
+                        <option value="{{ r.id }}">{{ r.rda_code }} — {{ r.district_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div style="display:flex;gap:6px;margin-bottom:6px;">
+                    <input type="text" id="spotQthInput" name="qth" oninput="document.getElementById('spotLat').value='';document.getElementById('spotLon').value='';" placeholder="Свой QTH (KO47hi)" maxlength="8" style="flex:1;min-width:0;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;">
+                    <button type="button" onclick="fillSpotGps()" class="vote-btn" title="Определить по GPS" style="padding:5px 10px;font-size:12px;font-weight:600;color:#1d4ed8;">📍 GPS</button>
+                </div>
+                <div style="display:flex;gap:6px;margin-bottom:6px;">
+                    <input type="text" name="frequency" placeholder="7.115 LSB / 144.500" required style="flex:1;min-width:0;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;">
+                    <select name="hours" title="Время активности" style="width:74px;padding:6px 4px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;">
+                        <option value="2">2 ч</option>
+                        <option value="3" selected>3 ч</option>
+                        <option value="6">6 ч</option>
+                    </select>
+                </div>
+                <div style="margin-bottom:8px;"><input type="text" name="comment" placeholder="Комментарий (на диплом, QRP...)" style="width:100%;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;"></div>
+                <button type="submit" class="btn-primary" style="width:100%;background:#16a34a;border:none;cursor:pointer;font-weight:600;">Опубликовать в кластер</button>
+            </form>
+            <script>
+            function fillSpotGps() {
+                var inp = document.getElementById('spotQthInput');
+                if (!navigator.geolocation) { inp.placeholder = 'Нет GPS'; return; }
+                inp.value = 'Поиск...';
+                navigator.geolocation.getCurrentPosition(function(pos) {
+                    document.getElementById('spotLat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('spotLon').value = pos.coords.longitude.toFixed(6);
+                    var lon = pos.coords.longitude + 180, lat = pos.coords.latitude + 90;
+                    var A = 'ABCDEFGHIJKLMNOPQR', a = 'abcdefghijklmnopqrstuvwx';
+                    inp.value = A[Math.floor(lon/20)] + A[Math.floor(lat/10)] + Math.floor((lon%20)/2) + Math.floor(lat%10) + a[Math.floor((lon%2)*12)] + a[Math.floor((lat%1)*24)];
+                }, function() { inp.value = ''; inp.placeholder = 'Включите геолокацию'; });
+            }
+            </script>
+
+            {% if active_spots %}
+            <div style="display:grid;gap:8px;">
+                {% for sp in active_spots %}
+                <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:8px 10px;font-size:13px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;">
+                        <b style="color:#15803d;font-size:14px;">{{ sp.callsign }}</b>
+                        <span style="background:#16a34a;color:#fff;font-size:11px;padding:1px 6px;border-radius:4px;font-weight:600;">{% if sp.rda %}{{ sp.rda.rda_code }}{% else %}{{ sp.qth }}{% endif %}</span>
+                    </div>
+                    <div style="color:#0f172a;font-weight:600;margin-top:2px;">📻 {{ sp.frequency }}</div>
+                    {% if sp.qth %}<div style="color:#1d4ed8;font-size:12px;font-weight:600;margin-top:1px;">📍 Квадрат: {{ sp.qth }}</div>{% endif %}
+                    {% if sp.comment %}<div style="color:#475569;font-size:12px;margin-top:2px;">{{ sp.comment }}</div>{% endif %}
+                    <div style="color:#64748b;font-size:11px;margin-top:3px;">До {{ sp.expires_at|date:"H:i" }} МСК • <a href="/map/">На карте →</a></div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div style="font-size:12px;color:#64748b;text-align:center;padding:4px 0;">Сейчас полевых станций нет. Нажмите <b>«+ Спот»</b>, если выходите в эфир!</div>
+            {% endif %}
+        </div>
+        <div class="card"><div class="card-title">Категории и теги</div>
+            <a href="/" class="tag-pill {% if not active_cat %}active{% endif %}">Все новости</a>
+            {% for c in categories %}<a href="/?cat={{ c.slug }}" class="tag-pill {% if active_cat.slug == c.slug %}active{% endif %}">{{ c.name }}</a>{% endfor %}
+        </div>
+    
+        
+        <div class="card" style="padding:14px;">
+            <h3 class="card-title" style="font-size:15px;margin-bottom:10px;">☀️ Прохождение и эфир</h3>
+            <div style="background:#0f172a;color:#f8fafc;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:13px;">
+                <div style="display:flex;justify-content:space-between;text-align:center;margin-bottom:6px;">
+                    <div><div style="color:#94a3b8;font-size:11px;">SFI (Поток)</div><b style="font-size:16px;color:#38bdf8;">{{ solar.sfi }}</b></div>
+                    <div><div style="color:#94a3b8;font-size:11px;">A-индекс</div><b style="font-size:16px;color:#fbbf24;">{{ solar.a }}</b></div>
+                    <div><div style="color:#94a3b8;font-size:11px;">K-индекс</div><b style="font-size:16px;color:#4ade80;">{{ solar.k }}</b></div>
+                </div>
+                <div style="text-align:center;font-size:12px;color:#cbd5e1;border-top:1px solid #1e293b;padding-top:5px;">Состояние: <b>{{ solar.cond }}</b></div>
+            </div>
+            <div style="display:grid;gap:6px;font-size:13px;">
+                <button onclick="calcMyQth()" class="vote-btn" style="text-align:left;width:100%;font-weight:600;color:#1d4ed8;">📍 Определить мой QTH-локатор (6 знаков)</button>
+                <div id="qthResult" style="display:none;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;padding:7px 10px;font-size:13px;color:#1e3a8a;font-weight:700;text-align:center;"></div>
+                <a href="https://windy.com" target="_blank" rel="noopener" class="vote-btn" style="text-align:left;text-decoration:none;color:#1e293b;">🌦 Метеокарта и ветер (Псковская обл.)</a>
+                <a href="https://dxmaps.com" target="_blank" rel="noopener" class="vote-btn" style="text-align:left;text-decoration:none;color:#1e293b;">📡 Карта прохождения УКВ / КВ (DXMaps)</a>
+                <a href="https://pskreporter.info" target="_blank" rel="noopener" class="vote-btn" style="text-align:left;text-decoration:none;color:#1e293b;">📻 Карта приёма FT8 / WSPR (PSKReporter)</a>
+            </div>
+        </div>
+        <script>
+        function toMaidenhead(lat, lon) {
+            lon += 180; lat += 90;
+            var A = 'ABCDEFGHIJKLMNOPQR', a = 'abcdefghijklmnopqrstuvwx';
+            var f1 = A[Math.floor(lon / 20)], f2 = A[Math.floor(lat / 10)];
+            var s1 = Math.floor((lon % 20) / 2), s2 = Math.floor(lat % 10);
+            var sub1 = a[Math.floor(((lon % 2) * 12))], sub2 = a[Math.floor(((lat % 1) * 24))];
+            return f1 + f2 + s1 + s2 + sub1 + sub2;
+        }
+        function calcMyQth() {
+            var box = document.getElementById('qthResult');
+            box.style.display = 'block';
+            box.innerText = 'Определяем координаты...';
+            navigator.geolocation.getCurrentPosition(function(pos) {
+                var qth = toMaidenhead(pos.coords.latitude, pos.coords.longitude);
+                box.innerHTML = 'Ваш QTH: <span style="font-size:16px;color:#1d4ed8;">' + qth + '</span>';
+            }, function() {
+                box.innerText = 'Разрешите доступ к геолокации в браузере';
+            });
+        }
+        </script>
+
+    </aside>
+</div>
+
+<script>
+var map = L.map('miniMap').setView([57.3, 29.0], 6);
+L.tileLayer('https://tile2.maps.2gis.com/tiles?x={x}&y={y}&z={z}&v=1', { attribution: '© 2ГИС' }).addTo(map);
+var stations = {{ stations_json|safe }};
+stations.forEach(function(s) {
+    L.circleMarker([s.lat, s.lon], {radius: 7, fillColor: "#ef4444", color: "#ffffff", weight: 2, opacity: 1, fillOpacity: 0.9}).addTo(map).bindPopup('<b>' + s.rda_code + ' (' + s.district_name + ')</b><br>Позывные: ' + s.callsigns);
+});
+</script>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "admin/base.html" %}
+{% block extrahead %}
+{{ block.super }}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.20/summernote-lite.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.20/summernote-lite.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.20/lang/summernote-ru-RU.min.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+    var ta = document.getElementById("id_content");
+    if (ta && window.jQuery && jQuery.fn.summernote) {
+        jQuery(ta).summernote({
+            lang: 'ru-RU',
+            height: 360,
+            toolbar: [
+                ['style', ['style']],
+                ['font', ['bold', 'italic', 'underline', 'clear']],
+                ['color', ['color']],
+                ['para', ['ul', 'ol', 'paragraph']],
+                ['table', ['table']],
+                ['insert', ['link', 'picture', 'video']],
+                ['view', ['codeview', 'fullscreen']]
+            ]
+        });
+    }
+});
+</script>
+{% endblock %}

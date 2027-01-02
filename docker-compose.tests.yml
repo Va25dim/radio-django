@@ -1,0 +1,11 @@
+services:
+  radio_tests:
+    image: mcr.microsoft.com/playwright/python:v1.49.1-noble
+    container_name: radio_tests
+    working_dir: /tests
+    network_mode: "container:radio_django"
+    environment:
+      - TEST_BASE_URL=http://127.0.0.1:8000
+    volumes:
+      - ./tests_e2e:/tests:ro
+    command: ["/bin/sh", "-c", "python3 -c 'import playwright' 2>/dev/null || pip install -q --break-system-packages playwright==1.49.1; python3 /tests/e2e_suite.py"]
